@@ -74,7 +74,7 @@
         480,
         100
       ],
-      "notes": "Descarga cada página y sigue el enlace rel=next hasta 20 páginas, con 1,5 s de pausa entre peticiones.",
+      "notes": "Descarga cada página y sigue el enlace rel=next hasta 20 páginas, con 1,5 s de pausa entre peticiones. Con neverError, una tienda que rechaza la descarga (p. ej. un 403 de Cloudflare a las IP de GitHub Actions) no tumba el workflow: su página no tiene fichas y se salta; las demás tiendas se guardan.",
       "parameters": {
         "method": "GET",
         "url": "={{ $json.url }}",
@@ -112,7 +112,8 @@
           "response": {
             "response": {
               "responseFormat": "text",
-              "outputPropertyName": "html"
+              "outputPropertyName": "html",
+              "neverError": true
             }
           },
           "timeout": 30000
