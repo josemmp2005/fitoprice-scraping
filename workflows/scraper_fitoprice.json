@@ -10,7 +10,7 @@
   "nodes": [
     {
       "id": "3f0c1a8e-0001-4a51-9c11-000000000001",
-      "name": "Cada día a las 7:00",
+      "name": "El día 1 de cada mes a las 7:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -21,8 +21,9 @@
         "rule": {
           "interval": [
             {
-              "field": "days",
-              "daysInterval": 1,
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
               "triggerAtHour": 7
             }
           ]
@@ -74,7 +75,7 @@
         480,
         100
       ],
-      "notes": "Descarga cada página y sigue el enlace rel=next hasta 20 páginas, con 1,5 s de pausa entre peticiones.",
+      "notes": "Descarga cada página y sigue el enlace rel=next hasta 20 páginas, con 1,5 s de pausa entre peticiones. Una tienda que rechaza la descarga (p. ej. un 403 de Cloudflare a las IP de GitHub Actions) o no responde no impide guardar las demás: 'Avisar de páginas sin leer' la señala al final.",
       "parameters": {
         "method": "GET",
         "url": "={{ $json.url }}",
@@ -112,12 +113,15 @@
           "response": {
             "response": {
               "responseFormat": "text",
-              "outputPropertyName": "html"
+              "outputPropertyName": "html",
+              "neverError": true,
+              "fullResponse": true
             }
           },
           "timeout": 30000
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "3f0c1a8e-0005-4a51-9c11-000000000005",
@@ -174,6 +178,24 @@
               "name": "selector_link",
               "type": "string",
               "value": "={{ $('Páginas activas').item.json.selector_link }}"
+            },
+            {
+              "id": "a8",
+              "name": "company_name",
+              "type": "string",
+              "value": "={{ $('Páginas activas').item.json.company_name }}"
+            },
+            {
+              "id": "a9",
+              "name": "html",
+              "type": "string",
+              "value": "={{ $json.html ?? '' }}"
+            },
+            {
+              "id": "a10",
+              "name": "status",
+              "type": "string",
+              "value": "={{ $json.statusCode ? 'HTTP ' + $json.statusCode : 'sin respuesta' }}"
             }
           ]
         },
@@ -364,10 +386,24 @@
       "parameters": {
         "errorMessage": "No se ha leído ningún producto. Revisa los selectores de las páginas en Admin > Scraping."
       }
+    },
+    {
+      "id": "5f0a0000-0099-4c3e-8a10-000000000099",
+      "name": "Avisar de páginas sin leer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        400
+      ],
+      "notes": "Va en una rama aparte, debajo: n8n la ejecuta cuando ya ha terminado la que guarda los precios. Falla si alguna página no tenía productos, para que no pase desapercibido.",
+      "parameters": {
+        "jsCode": "// Los precios de las demás páginas ya están guardados: aquí solo se avisa de lo que falta.\n// Una página sin fichas es una descarga rechazada o un selector de ficha que ya no vale.\nconst pages = $('Datos de la página').all();\nconst missing = new Map();\n\n$input.all().forEach((item, i) => {\n  if ((item.json.cards ?? []).length > 0) return;\n  const { company_name, status } = pages[i].json;\n  const key = `${company_name} (${status})`;\n  missing.set(key, (missing.get(key) ?? 0) + 1);\n});\n\nif (missing.size > 0) {\n  const list = [...missing].map(([key, n]) => `${key}: ${n} ${n === 1 ? 'página' : 'páginas'}`).join('; ');\n  const total = [...missing.values()].reduce((sum, n) => sum + n, 0);\n  const rest = total === pages.length ? 'No se ha guardado ningún precio.' : 'Las demás páginas se han guardado.';\n  throw new Error(`Tiendas sin leer: ${list}. ${rest}`);\n}\nreturn [];\n"
+      }
     }
   ],
   "connections": {
-    "Cada día a las 7:00": {
+    "El día 1 de cada mes a las 7:00": {
       "main": [
         [
           {
@@ -427,6 +463,11 @@
         [
           {
             "node": "Una ficha por item",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar de páginas sin leer",
             "type": "main",
             "index": 0
           }

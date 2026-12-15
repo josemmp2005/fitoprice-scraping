@@ -117,8 +117,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        720,
-        100
+        960,
+        200
       ],
       "notes": "POST /registry/import, un lote por petición. En el último lote la API borra los productos que ya no están autorizados y enlaza el registro con los productos de las tiendas.",
       "parameters": {
@@ -137,14 +137,26 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {
-          "batching": {
-            "batch": {
-              "batchSize": 1,
-              "batchInterval": 300
-            }
-          },
           "timeout": 120000
         }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "7a1b0000-0006-4c3e-8a10-000000000006",
+      "name": "Lote a lote",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        720,
+        100
+      ],
+      "notes": "Envía un lote y espera la respuesta antes del siguiente. El último borra los registros que ya no vienen: si se cruza con otro lote a medio guardar, la base de datos lo rechaza.",
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
       }
     }
   ],
@@ -186,7 +198,30 @@
       "main": [
         [
           {
+            "node": "Lote a lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lote a lote": {
+      "main": [
+        [],
+        [
+          {
             "node": "Guardar en FitoPrice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en FitoPrice": {
+      "main": [
+        [
+          {
+            "node": "Lote a lote",
             "type": "main",
             "index": 0
           }

@@ -2,7 +2,7 @@
 
 Este repositorio contiene los **workflows de n8n** de FitoPrice:
 
-- `scraper_fitoprice.json`: recoge cada día los precios de fitosanitarios, fertilizantes y abonos
+- `scraper_fitoprice.json`: recoge cada mes los precios de fitosanitarios, fertilizantes y abonos
   de las tiendas online registradas en el panel de administración.
 - `registro_oficial.json`: carga cada semana el Registro Oficial de Productos Fitosanitarios del
   Ministerio de Agricultura (usos autorizados, dosis y plazos de seguridad).
@@ -15,7 +15,7 @@ En local corre en Docker junto a la base de datos.
 
 ## Precios de las tiendas
 
-El workflow `workflows/scraper_fitoprice.json` lee los precios **todos los días**.
+El workflow `workflows/scraper_fitoprice.json` lee los precios **el día 1 de cada mes**.
 También se puede lanzar a mano.
 
 1. **Páginas activas:** pide a la API (`GET /scraping/jobs`) las páginas activas de cada tienda y sus selectores CSS.
@@ -31,6 +31,9 @@ También se puede lanzar a mano.
 6. **Guardar precios:** envía todo a la API (`POST /products/import`), que guarda una lectura de precio por producto
    y, si el producto es nuevo, copia su foto a Cloudflare R2.
    Si no se ha leído ningún producto, el workflow termina con error: probablemente una tienda ha cambiado su HTML.
+7. **Avisar de páginas sin leer:** si alguna página no tenía productos, el workflow termina con error y dice qué tienda es
+   y qué respondió ("Agricoal (HTTP 403): 2 páginas"). Los precios de las demás ya están guardados.
+   Pasa cuando una tienda rechaza la descarga o cuando cambia su HTML y el selector de ficha ya no vale.
 
 n8n no se conecta a la base de datos: solo habla con la API de FitoPrice,
 con la cabecera `X-API-Key` (la variable `SCRAPER_API_KEY` del backend).
@@ -51,8 +54,9 @@ El Ministerio actualiza el registro los viernes desde las 14:00.
 2. **Preparar lotes:** decodifica el fichero, que viene como JSON dentro de texto varias veces. Se queda con
    nombres, titular, composición y usos (cultivo, plaga, dosis, plazo de seguridad) y lo parte en lotes de 100
    (menos de 2 MB cada uno, por debajo del límite de 4,5 MB de Vercel).
-3. **Guardar en FitoPrice:** envía cada lote a `POST /registry/import`. Con el último, la API borra los
-   productos que ya no están autorizados y enlaza el registro con los productos de las tiendas.
+3. **Guardar en FitoPrice:** envía los lotes a `POST /registry/import` de uno en uno (nodo *Lote a lote*), con hasta
+   3 intentos. Con el último, la API borra los productos que ya no están autorizados y enlaza el registro con los
+   productos de las tiendas. Por eso no se pueden enviar a la vez: el borrado se cruzaría con lotes a medio guardar.
 
 Este workflow no guarda en el historial de n8n las ejecuciones correctas, para no llenar su base de datos
 con 90 MB cada semana. Las que fallan sí se guardan.
@@ -66,23 +70,23 @@ Así no hace falta un servidor con n8n encendido (los planes gratuitos se duerme
 
 | Cuándo (UTC) | Hora en Madrid | Workflow |
 |---|---|---|
-| Todos los días a las 5:00 | 6:00 en invierno, 7:00 en verano | `FitoPriceScraper` (precios) |
-| Sábados a las 5:00 | ídem | `FitoPriceRegOfic` (registro oficial) |
+| El día 1 de cada mes a las 5:17 | 6:17 en invierno, 7:17 en verano | `FitoPriceScraper` (precios) |
+| Sábados a las 5:17 | ídem | `FitoPriceRegOfic` (registro oficial) |
 
-Los sábados se lanzan las dos ejecuciones por separado.
+Si el día 1 cae en sábado, se lanzan las dos ejecuciones por separado.
 
 **Configuración (una vez):** en GitHub, *Settings > Secrets and variables > Actions > New repository secret*:
 
 | Secreto | Valor |
 |---|---|
-| `FITOPRICE_API_URL` | URL de la API en Vercel, sin barra final (p. ej. `https://fitoprice-api.vercel.app`) |
+| `FITOPRICE_API_URL` | URL de la API en Vercel, sin barra final (p. ej. `https://fitoprice-backend.vercel.app`) |
 | `FITOPRICE_API_KEY` | el `SCRAPER_API_KEY` configurado en Vercel |
 
 **Lanzarlo a mano:** pestaña *Actions > n8n > Run workflow* y elige el workflow.
 
 A tener en cuenta:
 - GitHub solo lanza los horarios desde la **rama por defecto** (`main`): los cambios de `develop` no cuentan hasta fusionarlos.
-- GitHub puede retrasar los horarios unos minutos, y desactiva los programados si el repositorio pasa 60 días sin actividad
+- GitHub puede retrasar los horarios varias horas, y desactiva los programados si el repositorio pasa 60 días sin actividad
   (se reactivan desde la pestaña *Actions*).
 - Si un workflow falla, la ejecución sale en rojo con el final de la salida de n8n y GitHub avisa por correo.
 
@@ -114,7 +118,7 @@ El contenedor recibe dos variables, que los workflows leen con `$env`:
 | `FITOPRICE_API_URL` | `http://host.docker.internal:3000` (la API corriendo en tu equipo) |
 | `FITOPRICE_API_KEY` | `SCRAPER_API_KEY` del `.env` del backend |
 
-En local los horarios son los del propio n8n (precios a las 7:00 y registro los sábados a las 6:00, hora de Madrid)
+En local los horarios son los del propio n8n (precios el día 1 de cada mes a las 7:00 y registro los sábados a las 6:00, hora de Madrid)
 y escriben en la base de datos local, no en la de producción.
 
 La primera vez hay que importar y publicar los workflows (así quedan activos sus horarios):
