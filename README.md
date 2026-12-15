@@ -31,9 +31,13 @@ También se puede lanzar a mano.
 6. **Guardar precios:** envía todo a la API (`POST /products/import`), que guarda una lectura de precio por producto
    y, si el producto es nuevo, copia su foto a Cloudflare R2.
    Si no se ha leído ningún producto, el workflow termina con error: probablemente una tienda ha cambiado su HTML.
-7. **Avisar de páginas sin leer:** si alguna página no tenía productos, el workflow termina con error y dice qué tienda es
-   y qué respondió ("Agricoal (HTTP 403): 2 páginas"). Los precios de las demás ya están guardados.
-   Pasa cuando una tienda rechaza la descarga o cuando cambia su HTML y el selector de ficha ya no vale.
+7. **Avisar de páginas sin leer:** revisa las páginas que no tenían productos. Los precios de las demás ya están guardados.
+   - Si la tienda **bloquea la descarga** (403, 429, 5xx, página de Cloudflare o sin respuesta), la ejecución termina
+     bien, con un aviso en amarillo que dice qué tienda es ("FertiTienda (HTTP 403): 6 páginas"). Esa tienda se queda
+     con sus últimos precios. Agricoal y FertiTienda bloquean las descargas desde GitHub Actions.
+   - Si la página **se descarga pero no tiene productos** (o da 404), termina con error: la tienda ha cambiado su web
+     y hay que revisar la URL o los selectores en Admin > Scraping.
+   - Si **no se ha podido descargar ninguna página**, también termina con error, porque no se ha guardado nada.
 
 n8n no se conecta a la base de datos: solo habla con la API de FitoPrice,
 con la cabecera `X-API-Key` (la variable `SCRAPER_API_KEY` del backend).
