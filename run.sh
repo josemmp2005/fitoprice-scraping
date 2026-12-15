@@ -6,6 +6,11 @@ n8n import:workflow --separate --input=/workflows > /dev/null || exit 1
 echo "Ejecutando $WORKFLOW contra $FITOPRICE_API_URL"
 if n8n execute --id="$WORKFLOW" > /tmp/run.log 2>&1; then
   echo "$WORKFLOW terminado correctamente"
+  # Avisos que no hacen fallar la ejecución (p. ej. una tienda que bloquea la descarga):
+  # GitHub Actions los enseña en amarillo en el resumen
+  grep -o '"aviso": "[^"]*"' /tmp/run.log | sort -u | sed 's/^"aviso": "\(.*\)"$/\1/' | while IFS= read -r msg; do
+    echo "::warning title=$WORKFLOW::$msg"
+  done
 else
   echo "$WORKFLOW ha fallado. Final de la salida de n8n:"
   tail -c 4000 /tmp/run.log
